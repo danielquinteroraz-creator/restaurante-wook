@@ -108,37 +108,6 @@
     toastTimer = setTimeout(() => { toast.textContent = ''; }, 2200);
   }));
 
-  function intro() {
-    if (reduced.matches || document.hidden) return;
-    try {
-      if (sessionStorage.getItem('wook-intro')) return;
-      sessionStorage.setItem('wook-intro', 'seen');
-    } catch { return; }
-    const panel = $('#intro-template').content.firstElementChild.cloneNode(true);
-    const skip = $('button', panel);
-    const translate = () => { skip.textContent = copy.text('Saltar intro', skip.dataset.en); };
-    translate();
-    document.addEventListener('wook:language', translate);
-    document.body.append(panel);
-    function close() {
-      clearTimeout(timer);
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('wook:language', translate);
-      const restore = panel.contains(document.activeElement);
-      panel.classList.add('leaving');
-      if (restore) $('.brand', header).focus({ preventScroll: true });
-      setTimeout(() => panel.remove(), reduced.matches ? 0 : 180);
-    }
-    const onKey = event => { if (event.key === 'Escape' || event.key === 'Tab') close(); };
-    const onPointer = event => { if (!event.target.closest('button')) close(); };
-    const timer = setTimeout(close, 650);
-    skip.addEventListener('click', close);
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('pointerdown', onPointer);
-  }
-  intro();
-
   const reveal = new IntersectionObserver(entries => {
     entries.forEach(({ target, isIntersecting }) => {
       if (!isIntersecting) return;
@@ -158,81 +127,7 @@
   }, { threshold: .14 });
   $$('.reveal, [data-count]').forEach(node => reveal.observe(node));
 
-  const hero = $('.hero');
-  if (hero) {
-    const title = $('.weight-title', hero);
-    const lamp = $('.hero-lamp', hero);
-    const letters = $$('.stage-wordmark span', hero);
-    const fine = matchMedia('(hover: hover) and (pointer: fine)');
-    const baseline = [260, 830, 470, 900];
-    let geometry;
-    let active = false;
-    let dirty = true;
-    let frame = 0;
-    let cursor;
-    let x = 65;
-    let y = 60;
-
-    function paint(time) {
-      if (dirty) {
-        geometry = {
-          stage: hero.getBoundingClientRect(),
-          title: title.getBoundingClientRect(),
-          letters: letters.map(letter => letter.getBoundingClientRect())
-        };
-        dirty = false;
-      }
-      const { stage, title: headline } = geometry;
-      const frozen = reduced.matches;
-      const targetX = cursor && !frozen ? (cursor.x - stage.left) / stage.width * 100 : 65 + (frozen ? 0 : Math.sin(time / 2900) * 24);
-      const targetY = cursor && !frozen ? (cursor.y - stage.top) / stage.height * 100 : 60 + (frozen ? 0 : Math.cos(time / 3600) * 20);
-      x = frozen ? targetX : x + (targetX - x) * .12;
-      y = frozen ? targetY : y + (targetY - y) * .12;
-      lamp.style.setProperty('--x', x.toFixed(2) + '%');
-      lamp.style.setProperty('--y', y.toFixed(2) + '%');
-      title.style.setProperty('--light-x', (stage.left + stage.width * x / 100 - headline.left) + 'px');
-      title.style.setProperty('--light-y', (stage.top + stage.height * y / 100 - headline.top) + 'px');
-
-      const reach = Math.max(230, stage.width * .48);
-      letters.forEach((letter, index) => {
-        const box = geometry.letters[index];
-        const distance = cursor ? Math.hypot(cursor.x - box.left - box.width / 2, (cursor.y - box.top - box.height / 2) * .7) : 0;
-        const target = frozen ? 700 : cursor
-          ? 200 + 700 * Math.max(0, 1 - distance / reach)
-          : baseline[index] + Math.sin(time / 870 - index * 1.2) * 105;
-        letter.weight = frozen ? target : (letter.weight ?? baseline[index]) * .79 + target * .21;
-        letter.style.setProperty('--weight', Math.min(900, Math.max(200, Math.round(letter.weight))));
-      });
-    }
-    function step(time) {
-      paint(time);
-      frame = requestAnimationFrame(step);
-    }
-    function sync() {
-      cancelAnimationFrame(frame);
-      frame = 0;
-      dirty = true;
-      if (!active || document.hidden) return;
-      if (reduced.matches) paint(0);
-      else frame = requestAnimationFrame(step);
-    }
-    function remeasure() {
-      dirty = true;
-      if (active && reduced.matches) paint(0);
-    }
-    new IntersectionObserver(([entry]) => { active = entry.isIntersecting; sync(); }).observe(hero);
-    const stageSize = new ResizeObserver(remeasure);
-    stageSize.observe(hero);
-    stageSize.observe(title);
-    document.fonts.ready.then(remeasure);
-    document.addEventListener('visibilitychange', sync);
-    reduced.addEventListener('change', sync);
-    window.addEventListener('scroll', remeasure, { passive: true });
-    hero.addEventListener('pointermove', event => {
-      if (fine.matches && event.pointerType !== 'touch') cursor = { x: event.clientX, y: event.clientY };
-    });
-    hero.addEventListener('pointerleave', () => { cursor = null; });
-
+  if ($('.ignition')) {
     const clock = $('#madrid-clock');
     const stamp = $('.hours-stamp');
     const madrid = new Intl.DateTimeFormat('en-GB', {
@@ -263,37 +158,7 @@
       tickerButton.firstElementChild.textContent = paused ? '▷' : 'Ⅱ';
     });
 
-    const timeline = $('.night-timeline');
-    const receipt = $('.hours-receipt');
-    const printObserver = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      receipt.classList.add('print-in');
-      printObserver.disconnect();
-    }, { threshold: .2 });
-    printObserver.observe(receipt);
-    let scrollFrame = 0;
-    function progress() {
-      if (scrollFrame) return;
-      scrollFrame = requestAnimationFrame(() => {
-        scrollFrame = 0;
-        const bounds = timeline.getBoundingClientRect();
-        const fraction = reduced.matches ? 1 : (innerHeight * .93 - bounds.top) / (innerHeight * .48);
-        timeline.style.setProperty('--night-progress', Math.min(1, Math.max(0, fraction)));
-      });
-    }
-    window.addEventListener('scroll', progress, { passive: true });
-    window.addEventListener('resize', progress);
-    reduced.addEventListener('change', progress);
-    progress();
   }
-
-  function light(event, node) {
-    if (reduced.matches) return;
-    const bounds = node.getBoundingClientRect();
-    node.style.setProperty('--x', event.clientX - bounds.left + 'px');
-    node.style.setProperty('--y', event.clientY - bounds.top + 'px');
-  }
-  $$('.lit-photo, .tasting').forEach(photo => photo.addEventListener('pointermove', event => light(event, photo)));
 
   const menu = $('#menu-sections');
   const rail = $('#order-rail');
@@ -415,96 +280,6 @@
     document.addEventListener('wook:language', render);
     render();
 
-    let pointerId;
-    let startX = 0;
-    let lastX = 0;
-    let lastTime = 0;
-    let velocity = 0;
-    let dragging = false;
-    let suppressClick = false;
-    let inertia = 0;
-    const moveSwing = value => track.style.setProperty('--drag-angle', Math.max(-11, Math.min(11, value)) + 'deg');
-
-    function rest() {
-      cancelAnimationFrame(inertia);
-      inertia = 0;
-      moveSwing(0);
-      rail.classList.remove('moving');
-    }
-    rail.addEventListener('pointerdown', event => {
-      if (event.pointerType === 'touch' || event.button !== 0) return;
-      rest();
-      pointerId = event.pointerId;
-      startX = lastX = event.clientX;
-      lastTime = performance.now();
-      velocity = 0;
-      suppressClick = false;
-      dragging = false;
-    });
-    window.addEventListener('pointermove', event => {
-      if (event.pointerId !== pointerId) return;
-      if (!dragging && Math.abs(event.clientX - startX) < 6) return;
-      if (!dragging) {
-        dragging = suppressClick = true;
-        rail.setPointerCapture(event.pointerId);
-        rail.classList.add('moving');
-        closePeek();
-      }
-      const now = performance.now();
-      const delta = lastX - event.clientX;
-      velocity = velocity * .42 + delta / Math.max(8, now - lastTime) * .58;
-      rail.scrollLeft += delta;
-      if (!reduced.matches) moveSwing(velocity * 11);
-      lastTime = now;
-      lastX = event.clientX;
-    });
-    function drop(event) {
-      if (event.pointerId !== pointerId) return;
-      pointerId = undefined;
-      if (!dragging) return;
-      dragging = false;
-      if (event.type === 'pointercancel' || reduced.matches || performance.now() - lastTime > 90) {
-        rest();
-        return;
-      }
-      let previous = performance.now();
-      let position = rail.scrollLeft;
-      const end = rail.scrollWidth - rail.clientWidth;
-      function coast(now) {
-        const elapsed = Math.min(32, now - previous);
-        previous = now;
-        position = Math.max(0, Math.min(end, position + velocity * elapsed));
-        rail.scrollLeft = position;
-        velocity *= Math.pow(.88, elapsed / 16);
-        moveSwing(velocity * 9);
-        if (Math.abs(velocity) < .05 || position === 0 || position === end) rest();
-        else inertia = requestAnimationFrame(coast);
-      }
-      inertia = requestAnimationFrame(coast);
-    }
-    window.addEventListener('pointerup', drop);
-    window.addEventListener('pointercancel', drop);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) rest(); });
-    rail.addEventListener('click', event => {
-      if (!suppressClick || event.detail === 0) return;
-      suppressClick = false;
-      event.preventDefault();
-      event.stopPropagation();
-    }, true);
-    rail.addEventListener('wheel', event => {
-      if (!event.shiftKey || !event.deltaY) return;
-      event.preventDefault();
-      rest();
-      rail.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 18 : 1);
-    }, { passive: false });
-    rail.addEventListener('keydown', event => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      rest();
-      const distance = Math.min(360, rail.clientWidth * .75);
-      const left = { Home: 0, End: rail.scrollWidth, ArrowLeft: rail.scrollLeft - distance, ArrowRight: rail.scrollLeft + distance }[event.key];
-      rail.scrollTo({ left, behavior: reduced.matches ? 'auto' : 'smooth' });
-    });
     return;
   }
 
@@ -520,8 +295,11 @@
     button.className = 'filter';
     button.innerHTML = '<span></span> <span class="filter-count"></span>';
     button.addEventListener('click', () => {
+      const state = !reduced.matches && window.Flip ? Flip.getState(menu.querySelectorAll('.dish:not([hidden])')) : null;
       filter = key;
       renderMenu(true);
+      if (state) Flip.from(state, { duration: .52, ease: 'wook', absolute: false, onEnter: nodes => gsap.fromTo(nodes, { opacity: .1 }, { opacity: 1, duration: .35 }) });
+      window.ScrollTrigger?.refresh();
     });
     legend.append(button);
     return { key, button, title: button.firstElementChild, count: button.lastElementChild };
@@ -539,18 +317,21 @@
     section.append(heading);
     const rows = category.items.map(dish => {
       const row = document.createElement('article');
-      row.className = 'dish';
-      row.innerHTML = '<div class="dish-top"><h3></h3><strong></strong></div><p></p><div class="tags"></div>';
+      row.tabIndex = 0;
+      row.className = dish.image ? 'dish dish-photographic' : 'dish dish-type';
+      row.innerHTML = '<div class="dish-copy"><div class="dish-top"><h3></h3><strong></strong></div><p></p><div class="tags"></div></div>';
       const title = $('h3', row);
-      let label = title;
+      const label = title;
       if (dish.image) {
-        label = document.createElement('button');
-        label.type = 'button';
-        label.className = 'dish-title';
-        title.append(label);
-        bindPreview(label, row, dish);
+        const frame = document.createElement('figure');
+        frame.className = 'dish-frame';
+        const image = document.createElement('img');
+        image.src = 'assets/img/' + dish.image + '.jpg';
+        image.loading = 'lazy';
+        image.alt = read(dish.name);
+        frame.append(image);
+        row.prepend(frame);
       }
-      row.addEventListener('pointermove', event => light(event, row));
       const badges = dish.tags.map(() => {
         const badge = document.createElement('span');
         badge.className = 'tag';
@@ -600,6 +381,8 @@
       link.textContent = heading.textContent = read(category.title);
       for (const { dish, row, label, badges } of rows) {
         label.textContent = read(dish.name);
+        row.setAttribute('aria-label', read(dish.name));
+        if (dish.image) $('img', row).alt = read(dish.name);
         $('strong', row).textContent = price(dish.price);
         $('p', row).textContent = read(dish.description);
         badges.forEach((badge, index) => { badge.textContent = read(tags[dish.tags[index]]); });

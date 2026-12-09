@@ -6,31 +6,12 @@
 .page-nosotros .site-header:is(.scrolled,.nav-open) { background: #181119; border-color: var(--line); }
 
 .about-stage {
-  --stage-radius: clamp(12rem, 34vw, 40rem);
   display: grid;
   position: relative;
   isolation: isolate;
   min-height: max(560px, 83svh);
   overflow: clip;
   background: #170e13;
-}
-.about-stage-light,.about-stage-light::after {
-  position: absolute;
-  inset: 0;
-  background: url("../assets/img/interior.jpg") 59% 48% / cover;
-  pointer-events: none;
-}
-.about-stage-light { z-index: -1; background-image: none; }
-.about-stage-light::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: url("../assets/img/interior.jpg") 59% 48% / cover;
-  opacity: .27;
-}
-.about-stage-light::after {
-  content: "";
-  mask-image: radial-gradient(circle var(--stage-radius) at var(--room-x, 65%) var(--room-y, 43%), #000 7%, #000c 36%, #0006 68%, transparent);
 }
 .about-stage-inner {
   display: flex;
@@ -219,7 +200,6 @@ html[lang="en"] .about-stage h1 { font-size: clamp(2.4rem, 10.8vw, 11rem); }
 .about-clippings h3 { margin-bottom: 0; font-size: clamp(1.25rem, 3vw, 2.55rem); }
 
 @media (max-width: 450px) {
-  .about-stage { --stage-radius: 13.5rem; }
   .about-room-plan img { aspect-ratio: 1.48; }
   .about-pin:first-of-type .pin-label { left: -10px; translate: 0 4px; }
   .about-pin:first-of-type { --label-x: 0%; }
