@@ -206,9 +206,13 @@
   if (!state.ignition) gsap.to(state, { ignition: 1, duration: .75, delay: .52, ease: 'wook' });
 
   media.add('(prefers-reduced-motion: no-preference)', () => {
-    gsap.timeline({ scrollTrigger: { trigger: stage, start: 'top top', end: '+=65%', pin: true, scrub: .65, anticipatePin: 1 } })
+    gsap.timeline({ scrollTrigger: { trigger: stage, start: 'top top', end: '+=65%', pin: true, scrub: .65, anticipatePin: 1, refreshPriority: 10 } })
       .to(state, { decay: 1, ease: 'none' }, 0)
       .to(brand.children, { x: index => (index - 1.5) * 34, scale: .88, opacity: .45, ease: 'none' }, 0);
+    // This module loads after motion.js, so its pin is created after the chef/night pins further down.
+    // Re-sort and refresh so those later sections account for the hero's pin spacing.
+    ScrollTrigger.sort();
+    ScrollTrigger.refresh();
 
     const ticker = document.querySelector('.pass-ticker');
     const tape = ticker.querySelector('.ticker-track');
