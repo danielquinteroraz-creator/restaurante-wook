@@ -1,4 +1,4 @@
-(() => {
+﻿(() => {
   const form = document.querySelector('#booking-form');
   const find = id => document.getElementById(id);
   const calendar = find('calendar');
@@ -8,6 +8,15 @@
   const confirmation = find('confirmation');
   const submit = form.querySelector('[type="submit"]');
   const copy = window.WookLanguage;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const statusLine = find('booking-status');
+  const fewer = find('fewer');
+  const more = find('more');
+  const digits = find('guest-digits');
+  const panels = [...form.querySelectorAll('.panel')];
+  let busy = false;
+  let guestLabel;
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const timeZone = 'Europe/Madrid';
   const madrid = new Intl.DateTimeFormat('en-GB', {
     timeZone, year: 'numeric', month: 'numeric', day: 'numeric',
@@ -46,11 +55,14 @@
   function slots(day) {
     if (!day || day.getUTCDay() === 1) return [];
     const weekday = day.getUTCDay();
+    const current = +day === +today
+      ? Object.fromEntries(madrid.formatToParts(new Date()).map(part => [part.type, Number(part.value)]))
+      : null;
     const service = weekday === 0 ? [[780, 1020]] : [[780, 960], [1170, weekday >= 5 ? 1470 : 1410]];
     return service.flatMap(([start, end]) => {
       const starts = [];
       for (let min = start; min < end; min += 30) {
-        if (+day === +today && min <= now.hour * 60 + now.minute) continue;
+        if (current && min <= current.hour * 60 + current.minute) continue;
         const hour = String(Math.floor(min / 60) % 24).padStart(2, '0');
         starts.push(hour + ':' + String(min % 60).padStart(2, '0'));
       }
@@ -104,7 +116,9 @@
         button.className = ['day', state, active ? 'selected' : ''].join(' ');
         button.dataset.date = iso(day);
         button.tabIndex = +day === +cursor ? 0 : -1;
-        button.textContent = number;
+        const numberLabel = document.createElement('span');
+        numberLabel.textContent = number;
+        button.append(numberLabel);
         button.setAttribute('aria-label', longDate(day) + (state ? ' · ' + say(label[state]) : ''));
         if (+day === +today) button.setAttribute('aria-current', 'date');
         if (state) button.setAttribute('aria-disabled', 'true');
@@ -133,26 +147,48 @@
     });
   }
 
+  function updateReceipt(id, value) {
+    const line = find(id);
+    if (line.textContent === value) return;
+    line.textContent = value;
+    const row = line.parentElement;
+    row.classList.remove('receipt-tick');
+    void row.offsetWidth;
+    row.classList.add('receipt-tick');
+  }
+
   function renderSummary() {
     const group = guests.value === 'group';
     const groupText = copy.text('Más de 10', 'More than 10');
     find('group-note').hidden = !group;
-    submit.disabled = group;
-    find('summary-date').textContent = selected ? longDate(selected) : '—';
-    find('summary-time').textContent = arrival || '—';
-    find('summary-guests').textContent = group ? groupText : guests.value;
+    submit.disabled = group || busy;
+    fewer.disabled = guests.selectedIndex === 0;
+    more.disabled = guests.selectedIndex === guests.options.length - 1;
+    const nextLabel = group ? groupText : guests.value;
+    if (guestLabel !== nextLabel) {
+      digits.textContent = nextLabel;
+      digits.classList.remove('roll');
+      void digits.offsetWidth;
+      digits.classList.add('roll');
+      guestLabel = nextLabel;
+    }
+    updateReceipt('summary-date', selected ? longDate(selected) : '—');
+    updateReceipt('summary-time', arrival || '—');
+    updateReceipt('summary-guests', nextLabel);
     error.hidden = !issue;
     error.textContent = issue ? say(messages[issue]) : '';
     confirmation.hidden = !code;
+    submit.classList.toggle('printed', Boolean(code));
     if (code) {
-      const heading = document.createElement('h3');
-      heading.textContent = copy.text('Reserva demo confirmada', 'Demo booking confirmed');
-      const message = document.createElement('p');
-      message.textContent = copy.text('Código ficticio de confirmación', 'Fictional confirmation code');
-      const token = document.createElement('strong');
-      token.textContent = code;
-      confirmation.replaceChildren(heading, message, token);
+      find('ticket-code').textContent = code;
+      find('ticket-date').textContent = longDate(selected);
+      find('ticket-time').textContent = arrival;
+      find('ticket-guests').textContent = guests.value;
+      find('ticket-name').textContent = find('name').value.trim();
     }
+    if (busy) statusLine.textContent = copy.text('Procesando reserva…', 'Processing booking…');
+    else if (code) statusLine.textContent = copy.text('Reserva demo confirmada', 'Demo booking confirmed');
+    else statusLine.textContent = '';
   }
 
   function focusCursor() {
@@ -205,6 +241,12 @@
     times.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     renderSummary();
   });
+  function stepGuests(delta) {
+    guests.selectedIndex += delta;
+    guests.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  fewer.addEventListener('click', () => stepGuests(-1));
+  more.addEventListener('click', () => stepGuests(1));
   form.addEventListener('input', event => {
     if (issue === event.target.id) issue = null;
     event.target.removeAttribute('aria-invalid');
@@ -225,23 +267,62 @@
     return null;
   }
 
-  form.addEventListener('submit', event => {
+  function showIssue() {
+    code = null;
+    if (issue === 'time') { arrival = null; renderTimes(); }
+    renderSummary();
+    submit.classList.remove('fail');
+    void submit.offsetWidth;
+    submit.classList.add('fail');
+    if (issue === 'date') focusCursor();
+    else if (issue === 'time') times.querySelector('button')?.focus();
+    else {
+      const field = find(issue === 'group' ? 'guests' : issue);
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', 'booking-error');
+      field.focus();
+    }
+  }
+
+  form.addEventListener('submit', async event => {
     event.preventDefault();
-    issue = validate();
-    if (issue) {
-      code = null;
-      renderSummary();
-      if (issue === 'date') focusCursor();
-      else if (issue === 'time') times.querySelector('button')?.focus();
-      else {
-        const field = find(issue === 'group' ? 'guests' : issue);
-        field.setAttribute('aria-invalid', 'true');
-        field.setAttribute('aria-describedby', 'booking-error');
-        field.focus();
-      }
+    if (busy) return;
+    if (code) {
+      confirmation.focus();
       return;
     }
-    code ||= 'WOOK-' + Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0');
+    issue = validate();
+    if (issue) {
+      showIssue();
+      return;
+    }
+    busy = true;
+    submit.classList.remove('fail');
+    submit.classList.add('loading');
+    form.setAttribute('aria-busy', 'true');
+    panels.forEach(panel => { panel.inert = true; });
+    renderSummary();
+
+    await wait(1400);
+    issue = validate();
+    if (issue) {
+      busy = false;
+      panels.forEach(panel => { panel.inert = false; });
+      form.removeAttribute('aria-busy');
+      submit.classList.remove('loading');
+      renderCalendar();
+      showIssue();
+      return;
+    }
+    submit.classList.replace('loading', 'checked');
+    if (!reduced.matches) await wait(240);
+
+    code = 'WOOK-' + Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0');
+    busy = false;
+    panels.forEach(panel => { panel.inert = false; });
+    form.removeAttribute('aria-busy');
+    submit.classList.remove('checked');
+    confirmation.classList.add('printing');
     renderSummary();
     confirmation.focus();
   });
